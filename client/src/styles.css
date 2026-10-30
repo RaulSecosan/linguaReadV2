@@ -4007,3 +4007,29 @@ h3 {
   .daily-journal textarea { font-size: 16px; }
   .journal-actions .primary-button { flex: 1; }
 }
+
+.journal-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; list-style: none; padding: 4px 0; }
+.journal-toggle::-webkit-details-marker { display: none; }
+.journal-toggle > span { display: grid; gap: 6px; }
+.journal-toggle strong { font-size: 1rem; }
+.journal-toggle small { color: var(--muted); font-size: .78rem; }
+.journal-toggle > svg { flex-shrink: 0; transition: transform .2s; }
+.daily-journal[open] > .journal-toggle > svg { transform: rotate(180deg); }
+.journal-toggle:focus-visible { outline: 3px solid var(--teal); outline-offset: 4px; border-radius: 6px; }
+.journal-body { margin-top: 16px; }
+.journal-entry-content { min-width: 0; }
+.journal-file-picker { display: grid; gap: 8px; margin-top: 8px; }
+.journal-file-picker > small { color: var(--muted); }
+.journal-file-label > span { display: flex; gap: 8px; align-items: center; }
+.journal-file-label input { padding: 8px; height: auto; font-size: .85rem; }
+.journal-draft-files { padding: 0; margin: 0; list-style: none; display: grid; gap: 6px; }
+.journal-draft-files li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.journal-draft-files li > span { min-width: 0; overflow-wrap: anywhere; font-size: .85rem; }
+.journal-file-list { display: grid; gap: 10px; margin-top: 8px; }
+.journal-attachment { min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 7px; }
+.journal-attachment-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.journal-attachment-row > span { flex: 1; min-width: 70px; overflow-wrap: anywhere; font-size: .8rem; }
+.journal-attachment-row small { display: block; color: var(--muted); margin-top: 4px; }
+.journal-attachment-row .secondary-button { padding: 6px 8px; font-size: .75rem; min-height: 32px; }
+.journal-photo { display: block; max-width: 100%; max-height: 360px; object-fit: contain; margin: 10px auto 0; border-radius: 5px; }
+@media (max-width: 650px) { .journal-entries li:has(.journal-file-list) { grid-template-columns: minmax(0,1fr) auto; } .journal-entries li:has(.journal-file-list) > .journal-time { grid-column: 1/-1; } }

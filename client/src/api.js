@@ -1,3 +1,4 @@
+import { decodeJournalFile } from "../../shared/journalAttachments.mjs";
 const defaultApiBase =
   typeof window === "undefined" ? "http://localhost:4000/api" : `${window.location.protocol}//${window.location.hostname}:4000/api`;
 
@@ -49,6 +50,14 @@ const serverApi = {
   summary: (payload) => request("/ai/summary", { method: "POST", body: JSON.stringify(payload) }),
   difficulty: (payload) => request("/ai/difficulty", { method: "POST", body: JSON.stringify(payload) }),
   quiz: (payload) => request("/ai/quiz", { method: "POST", body: JSON.stringify(payload) }),
+  uploadJournalFile: (file) => {
+    const data = new FormData(); data.append("file", file);
+    return request("/ai/journal-files", { method: "POST", body: data });
+  },
+  journalFile: async (attachment) => {
+    const stored = await request(`/ai/journal-files/${encodeURIComponent(attachment.id)}`);
+    return decodeJournalFile(attachment, stored.chunks.map((chunk, index) => ({ chunk, index, total: stored.chunks.length })));
+  },
   journal: () => request("/ai/journal"),
   saveJournalEntry: (date, payload) => request(`/ai/journal/${date}`, { method: "POST", body: JSON.stringify(payload) }),
   coach: () => request("/ai/coach"),
@@ -75,6 +84,16 @@ export const api = {
     if (provider.dashboard) return provider.dashboard();
     const [books, vocabulary, stats] = await Promise.all([provider.books(), provider.vocabulary(), provider.statistics()]);
     return { books, vocabulary, stats };
+  },
+  uploadJournalFile: async (file) => {
+    const provider = await providerApi();
+    if (!provider.uploadJournalFile) throw new Error("Atasamentele necesita versiunea Firebase sau serverul local.");
+    return provider.uploadJournalFile(file);
+  },
+  journalFile: async (attachment) => {
+    const provider = await providerApi();
+    if (!provider.journalFile) throw new Error("Atasamentul nu este disponibil in aceasta versiune.");
+    return provider.journalFile(attachment);
   },
   journal: async () => (await providerApi()).journal(),
   saveJournalEntry: async (date, payload) => (await providerApi()).saveJournalEntry(date, payload),

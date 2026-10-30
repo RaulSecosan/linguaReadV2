@@ -1,3 +1,4 @@
+import { encodeJournalFile, decodeJournalFile, validateJournalAttachment } from "../../shared/journalAttachments.mjs";
 import { setCoachTask, dayProgress, activityStreak } from "../../shared/coachProgress.mjs";
 import { splitContent, joinContent } from "../../shared/bookContent.mjs";
 import { applyActivity, normalizeActivity } from "../../shared/activity.mjs";
@@ -292,6 +293,19 @@ export const firestoreApi = {
     });
     coachStateCache = { ...initial, coach: updatedCoach };
     return buildCoachDashboard(coachStateCache);
+  },
+  uploadJournalFile: async (file) => {
+    const { attachment, chunks } = await encodeJournalFile(file, newId());
+    const batch = writeBatch(firestoreDb);
+    chunks.forEach((chunk, index) => batch.set(doc(rootRef, "journalFiles", `${attachment.id}-${index}`),
+      { fileId: attachment.id, index, total: chunks.length, chunk }));
+    await batch.commit();
+    return attachment;
+  },
+  journalFile: async (attachment) => {
+    validateJournalAttachment(attachment);
+    const snapshot = await getDocs(query(collection(rootRef, "journalFiles"), where("fileId", "==", attachment.id)));
+    return decodeJournalFile(attachment, snapshot.docs.map((item) => item.data()));
   },
   journal: async () => {
     const snapshot = await getDocs(journalRef);

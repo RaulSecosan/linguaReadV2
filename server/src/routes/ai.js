@@ -1,3 +1,8 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import multer from "multer";
+import { encodeJournalFile, MAX_JOURNAL_FILE_SIZE } from "../../../shared/journalAttachments.mjs";
 import { validateJournalDate, journalEntry } from "../../../shared/journal.mjs";
 import { setCoachTask, dayProgress, activityStreak } from "../../../shared/coachProgress.mjs";
 import { applyActivity, normalizeActivity } from "../../../shared/activity.mjs";
@@ -211,6 +216,25 @@ router.post("/coach", async (request, response) => {
   } catch (error) {
     response.status(error.status || 500).json({ error: error.message || "AI Coach nu a putut genera analiza." });
   }
+});
+
+const journalFilesPath = fileURLToPath(new URL('../../uploads/journal/', import.meta.url));
+const journalUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_JOURNAL_FILE_SIZE, files: 1 } });
+router.post("/journal-files", journalUpload.single('file'), async (request, response) => {
+  try {
+    const file = request.file;
+    if (!file) return response.status(400).json({ error: 'Alege un fisier.' });
+    const stored = await encodeJournalFile({ name: Buffer.from(file.originalname, 'latin1').toString('utf8'), type: file.mimetype, size: file.size,
+      arrayBuffer: async () => file.buffer }, crypto.randomUUID());
+    await fs.mkdir(journalFilesPath, { recursive: true });
+    await fs.writeFile(path.join(journalFilesPath, `${stored.attachment.id}.json`), JSON.stringify(stored), { flag: 'wx' });
+    response.json(stored.attachment);
+  } catch (error) { response.status(400).json({ error: error.message }); }
+});
+router.get("/journal-files/:id", async (request, response) => {
+  if (!/^[\w-]{1,100}$/.test(request.params.id)) return response.status(400).json({ error: 'Fisier invalid.' });
+  try { response.json(JSON.parse(await fs.readFile(path.join(journalFilesPath, `${request.params.id}.json`), 'utf8'))); }
+  catch { response.status(404).json({ error: 'Fisierul nu a putut fi incarcat. Incearca din nou.' }); }
 });
 
 router.get("/journal", async (_request, response) => {
