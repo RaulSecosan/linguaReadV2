@@ -10,6 +10,17 @@ service cloud.firestore {
     }
     match /linguaread/{document} {
       allow read, write: if ownsWorkspace(document);
+      match /profile/settings {
+        allow get: if ownsWorkspace(document);
+        allow create, update: if ownsWorkspace(document)
+          && request.resource.data.keys().hasOnly(["displayName", "photo"])
+          && request.resource.data.displayName is string
+          && request.resource.data.displayName.size() > 0
+          && request.resource.data.displayName.size() <= 64
+          && request.resource.data.photo is string
+          && request.resource.data.photo.size() <= 135000
+          && (request.resource.data.photo == "" || request.resource.data.photo.matches("data:image/jpeg;base64,[A-Za-z0-9+/=]+"));
+      }
       match /{subcollection}/{subdocument} {
         allow read, write: if ownsWorkspace(document)
           && subcollection in ["books", "bookContent", "vocabulary", "journal", "journalFiles"];

@@ -221,7 +221,6 @@ function App() {
             <strong>LinguaRead</strong>
             <span>English learning reader</span>
           </div>
-          <AccountControls />
         </div>
 
         <nav className="nav-list">
@@ -240,6 +239,7 @@ function App() {
             );
           })}
         </nav>
+        <AccountControls />
       </aside>
 
       <main className="main-content">
