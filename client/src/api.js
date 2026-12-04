@@ -1,3 +1,4 @@
+import { workspaceForAccount } from "../../shared/accountAccess.mjs";
 import { decodeJournalFile } from "../../shared/journalAttachments.mjs";
 const defaultApiBase =
   typeof window === "undefined" ? "http://localhost:4000/api" : `${window.location.protocol}//${window.location.hostname}:4000/api`;
@@ -68,12 +69,22 @@ const serverApi = {
   exportUrl: (params = {}) => `${API_BASE}/vocabulary/export${toQuery(params)}`,
 };
 
-let providerPromise;
+let providerPromise, activeWorkspace = null;
+export function selectAccount(uid) {
+  const next = uid ? workspaceForAccount(uid) : null;
+  if (next !== activeWorkspace) {
+    const previous = providerPromise;
+    providerPromise = undefined; activeWorkspace = next;
+    if (previous) void previous.then((provider) => provider.clearSessionCache?.()).catch(() => {});
+  }
+}
 
 async function providerApi() {
   if (DATA_PROVIDER === "server") return serverApi;
+  if (DATA_PROVIDER === "firestore" && !activeWorkspace) throw new Error("Conecteaza-te pentru a accesa datele.");
+  const workspace = activeWorkspace;
   providerPromise ||= DATA_PROVIDER === "firestore"
-    ? import("./firestoreApi").then((module) => module.firestoreApi)
+    ? import("./firestoreApi").then((module) => module.createFirestoreApi(workspace))
     : import("./githubApi").then((module) => module.githubApi);
   return providerPromise;
 }

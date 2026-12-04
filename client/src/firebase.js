@@ -1,6 +1,6 @@
 import { initializeApp } from "firebase/app";
 import { getAnalytics, isSupported } from "firebase/analytics";
-import { getFirestore } from "firebase/firestore";
+import { initializeFirestore } from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyBWipwzIbOsIcx_v-DX9u6BNVE6LxCrzog",
@@ -13,7 +13,8 @@ const firebaseConfig = {
 };
 
 export const firebaseApp = initializeApp(firebaseConfig);
-export const firestoreDb = getFirestore(firebaseApp);
+// Streaming connections can stall on mobile WebKit/proxies on the first visit.
+export const firestoreDb = initializeFirestore(firebaseApp, { experimentalForceLongPolling: true });
 
 export const analytics = isSupported()
   .then((supported) => (supported ? getAnalytics(firebaseApp) : null))

@@ -2,13 +2,16 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isRaul() {
-      return request.auth != null && request.auth.uid == "raul";
+    function ownsWorkspace(document) {
+      return request.auth != null && (
+        (request.auth.uid == "raul" && document == "main") ||
+        (request.auth.uid != "raul" && document != "main" && document == request.auth.uid)
+      );
     }
     match /linguaread/{document} {
-      allow read, write: if document == "main" && isRaul();
+      allow read, write: if ownsWorkspace(document);
       match /{subcollection}/{subdocument} {
-        allow read, write: if document == "main" && isRaul()
+        allow read, write: if ownsWorkspace(document)
           && subcollection in ["books", "bookContent", "vocabulary", "journal", "journalFiles"];
       }
     }

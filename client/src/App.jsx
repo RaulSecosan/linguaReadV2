@@ -106,6 +106,9 @@ function App() {
   const [stats, setStats] = useState(null);
   const [coach, setCoach] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [bookLoading, setBookLoading] = useState(false), [bookError, setBookError] = useState("");
+  const [bookAttempt, setBookAttempt] = useState(0);
   const [notice, setNotice] = useState("");
   useEffect(() => {
     preparePronunciation();
@@ -124,18 +127,26 @@ function App() {
 
   useEffect(() => {
     refresh()
-      .catch((error) => setNotice(error.message))
+      .catch((error) => setLoadError(error.message))
       .finally(() => setLoading(false));
   }, [refresh]);
 
   useEffect(() => {
     if (!currentBookId || activeView !== "reader") return;
     setCurrentBook((loadedBook) => loadedBook?.id === currentBookId ? loadedBook : null);
+    setBookLoading(true); setBookError("");
     let active = true;
     api.book(currentBookId).then((book) => { if (active) setCurrentBook(book); })
-      .catch((error) => { if (active) setNotice(error.message); });
+      .catch((error) => { if (active) setBookError(error.message); })
+      .finally(() => { if (active) setBookLoading(false); });
     return () => { active = false; };
-  }, [activeView, currentBookId]);
+  }, [activeView, currentBookId, bookAttempt]);
+
+  const retryDashboard = async () => {
+    setLoading(true); setLoadError("");
+    try { await refresh(); } catch (error) { setLoadError(error.message); }
+    finally { setLoading(false); }
+  };
 
   const refreshBook = useCallback(async () => {
     if (!currentBookId) return;
@@ -206,10 +217,11 @@ function App() {
       <aside className="sidebar" aria-label="Navigare principala">
         <div className="brand">
           <div className="brand-mark">LR</div>
-          <div>
+          <div className="brand-copy">
             <strong>LinguaRead</strong>
             <span>English learning reader</span>
           </div>
+          <AccountControls />
         </div>
 
         <nav className="nav-list">
@@ -237,7 +249,6 @@ function App() {
             <h1>{navigation.find((item) => item.id === activeView)?.label || "LinguaRead"}</h1>
           </div>
           <div className="topbar-actions">
-            <AccountControls />
             <button
               className="icon-button theme-toggle"
               onClick={() => setAppTheme(appTheme === "light" ? "dark" : "light")}
@@ -255,7 +266,9 @@ function App() {
         )}
 
         {loading ? (
-          <div className="empty-state">Se incarca datele...</div>
+          <div className="empty-state data-loading" role="status">Se incarca datele...</div>
+        ) : loadError ? (
+          <div className="empty-state" role="alert"><p>{loadError}</p><button className="primary-button" onClick={retryDashboard}>Reincearca incarcarea</button></div>
         ) : (
           <>
             {activeView === "dashboard" && (
@@ -271,16 +284,19 @@ function App() {
                 onNotice={setNotice}
               />
             )}
-            {activeView === "reader" && (
-              <Reader
+            {activeView === "reader" && <>
+              {bookError && <div className="quiz-error" role="alert"><p>{bookError}</p><button className="secondary-button" onClick={() => setBookAttempt((value) => value + 1)}>Reincearca deschiderea cartii</button></div>}
+              {bookLoading && !currentBook && <div className="empty-state data-loading" role="status">Se deschide cartea...</div>}
+              {!currentBookId && <div className="empty-state">Adauga o carte din Biblioteca pentru a incepe lectura.</div>}
+              {currentBook && <Reader
                 book={currentBook}
                 vocabulary={bookVocabulary}
                 onRefresh={refreshBook}
                 onNotice={setNotice}
                 theme={appTheme}
                 onToggleTheme={() => setAppTheme(appTheme === "light" ? "dark" : "light")}
-              />
-            )}
+              />}
+            </>}
             {activeView === "vocabulary" && (
               <VocabularyView books={books} vocabulary={vocabulary} onRefresh={refresh} onNotice={setNotice} />
             )}

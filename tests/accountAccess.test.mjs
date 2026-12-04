@@ -13,3 +13,9 @@ test('authentication errors avoid exposing credentials and distinguish account l
  assert.match(authenticationMessage({code:'auth/credential-already-in-use'}),/nu au fost modificate/);
  assert.doesNotMatch(authenticationMessage({message:'secret-value'}),/secret-value/);
 });
+
+test('existing Raul data keeps its legacy workspace and registrations receive their own workspace',async()=>{
+ const {workspaceForAccount}=await import('../shared/accountAccess.mjs');
+ assert.equal(workspaceForAccount('raul'),'main');assert.equal(workspaceForAccount('new-account'),'new-account');
+ assert.throws(()=>workspaceForAccount(null));assert.throws(()=>workspaceForAccount('main'));assert.throws(()=>workspaceForAccount('../main'));
+});

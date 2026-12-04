@@ -4082,3 +4082,21 @@ h3 {
 .account-popover small { overflow-wrap: anywhere; color: var(--muted); }
 .account-linked { color: var(--teal); font-size: .8rem; }
 @media (max-width: 650px) { .auth-page { padding: 16px; } .auth-card { padding: 24px; } .auth-card input:not([type=checkbox]) { font-size: 16px; } }
+
+/* A single compact account control in the global brand/navigation bar. */
+.brand-copy { flex: 1; min-width: 0; }
+.brand-copy span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.account-avatar { display: grid; place-items: center; list-style: none; width: 34px; height: 34px; min-width: 34px; border: 1px solid #52736a; border-radius: 50%; background: #244b43; color: #eef5f2; font-size: 13px; font-weight: 700; cursor: pointer; }
+.brand .account-menu { margin-left: auto; }
+.brand .account-popover { color: var(--ink); text-align: left; }
+.auth-mode-button { display: block; width: 100%; margin-top: 16px; padding: 8px 0; color: #167a6f; background: transparent; border: 0; font-size: .85rem; cursor: pointer; }
+.data-loading { min-height: 160px; }
+@media (max-width: 920px) {
+  .app-shell { grid-template-rows: auto minmax(0, 1fr); align-content: start; }
+  .sidebar { align-self: start; }
+  .topbar { flex-direction: row; align-items: center; }
+  .topbar-actions { width: auto; flex-direction: row; align-items: center; }
+  .topbar-actions .theme-toggle { width: 40px; min-width: 40px; height: 40px; }
+}
+
+.account-avatar > span { display: block; margin: 0; color: inherit; font-size: inherit; }

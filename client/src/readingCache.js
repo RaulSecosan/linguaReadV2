@@ -17,9 +17,12 @@ export async function readCache(key) {
     const db = await openCache();
     if (!db) return null;
     return await new Promise((resolve) => {
-      const request = db.transaction('content').objectStore('content').get(key);
-      request.onsuccess = () => resolve(request.result ?? null);
-      request.onerror = () => resolve(null);
+      const timer = setTimeout(() => resolve(null), 500);
+      const finish = (value) => { clearTimeout(timer); resolve(value); };
+      const transaction = db.transaction('content');
+      const request = transaction.objectStore('content').get(key);
+      request.onsuccess = () => finish(request.result ?? null);
+      request.onerror = transaction.onabort = () => finish(null);
     });
   } catch { return null; }
 }
@@ -28,9 +31,10 @@ export async function writeCache(key, value) {
     const db = await openCache();
     if (!db) return;
     await new Promise((resolve) => {
+      const timer = setTimeout(resolve, 1500);
       const transaction = db.transaction('content', 'readwrite');
       transaction.objectStore('content').put(value, key);
-      transaction.oncomplete = transaction.onerror = transaction.onabort = resolve;
+      transaction.oncomplete = transaction.onerror = transaction.onabort = () => { clearTimeout(timer); resolve(); };
     });
   } catch { /* Storage restrictions must never prevent reading a book. */ }
 }
@@ -40,9 +44,10 @@ export async function clearReadingCache() {
     const db = await openCache();
     if (!db) return;
     await new Promise((resolve) => {
+      const timer = setTimeout(resolve, 1500);
       const transaction = db.transaction('content', 'readwrite');
       transaction.objectStore('content').clear();
-      transaction.oncomplete = transaction.onerror = transaction.onabort = resolve;
+      transaction.oncomplete = transaction.onerror = transaction.onabort = () => { clearTimeout(timer); resolve(); };
     });
   } catch { /* Disposable reading copies only; never clear cloud data or journal drafts. */ }
 }

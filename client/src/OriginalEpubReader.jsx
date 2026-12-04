@@ -4,6 +4,23 @@ import { api } from "./api";
 import { installWordInteractions } from "./epubInteraction";
 import { readCache, writeCache } from "./readingCache.js";
 const locationMemory = new Map();
+const readerDeadline = (promise, timeout = 12000) => {
+  let timer;
+  return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Deschiderea cartii dureaza prea mult. Poti reincerca fara refresh.')), timeout); })]).finally(() => clearTimeout(timer));
+};
+function displayReady(rendition, target) {
+  return readerDeadline(new Promise((resolve, reject) => {
+    const finish = (location) => { rendition.off('relocated', relocated); resolve(location); };
+    const relocated = (location) => finish(location);
+    rendition.on('relocated', relocated);
+    rendition.display(target).then(() => requestAnimationFrame(() => {
+      const location = rendition.location;
+      if (!location?.start?.cfi) return;
+      if (target?.startsWith('epubcfi(') && !(rendition.epubcfi.compare(location.start.cfi, target) <= 0 && rendition.epubcfi.compare(target, location.end.cfi) <= 0)) return;
+      finish(location);
+    })).catch((error) => { rendition.off('relocated', relocated); reject(error); });
+  }));
+}
 const normalizedWord = (word) => word.toLowerCase().replaceAll("’", "'");
 // Find an old plain-text anchor in the untouched EPUB and convert it to a native CFI.
 async function findAnchor(book, anchor) {
@@ -33,6 +50,8 @@ const OriginalEpubReader = forwardRef(function OriginalEpubReader({ book, vocabu
   if (!selectedWord) selectedRef.current = { word: "", cfi: null };
   const words = useRef(vocabulary);
   words.current = vocabulary;
+  const [attempt, setAttempt] = useState(0);
+  const retryAnchor = useRef(null);
   const [status, setStatus] = useState("Se deschide EPUB-ul original...");
   const [location, setLocation] = useState(null);
   const [restoreTarget, setRestoreTarget] = useState("");
@@ -92,7 +111,7 @@ const OriginalEpubReader = forwardRef(function OriginalEpubReader({ book, vocabu
       if (!active) return;
       const binary = Uint8Array.from(atob(book.epubArchive), (c) => c.charCodeAt(0)).buffer;
       epub = ePub(binary, { replacements: "blobUrl" });
-      await epub.ready;
+      await readerDeadline(epub.ready);
       if (!active) { epub.destroy(); return; }
       rendition = epub.renderTo(viewport.current, { width: "100%", height: "100%", spread: "none", flow: "paginated", allowScriptedContent: false });
       engine.current = { book: epub, rendition, theme, fontSize: appliedFontSize, fontFamily };
@@ -171,29 +190,23 @@ const OriginalEpubReader = forwardRef(function OriginalEpubReader({ book, vocabu
         epub.locations.load(savedLocations);
       } else {
         epub.locations.pause = 1;
-        await epub.locations.generate(1000);
+        await readerDeadline(epub.locations.generate(1000));
         if (active && locationsKey) {
           const locations = JSON.parse(epub.locations.save());
           locationMemory.set(locationsKey, locations); void writeCache(locationsKey, locations);
         }
       }
       if (!active) return;
-      const target = book.progress?.epubCfi || await findAnchor(epub, initialAnchor);
+      const target = retryAnchor.current || book.progress?.epubCfi || await readerDeadline(findAnchor(epub, initialAnchor));
       setRestoreTarget(target || "");
       const initialPosition = target || (book.progress?.percent > 0 ? epub.locations.cfiFromPercentage(Math.min(.999, book.progress.percent / 100)) : undefined);
       engine.current.anchorCfi = initialPosition || null;
       // First render the section. Position ranges are reliable once its iframe and fonts have a layout.
       const initialSection = initialPosition ? epub.spine.get(initialPosition) : null;
-      await new Promise((resolve, reject) => {
-        rendition.once("relocated", resolve);
-        rendition.display(initialSection?.href).catch(reject);
-      });
-      await Promise.all(rendition.getContents().map((contents) => contents.document.fonts?.ready));
+      await displayReady(rendition, initialSection?.href);
+      await readerDeadline(Promise.all(rendition.getContents().map((contents) => contents.document.fonts?.ready)), 1500).catch(() => {});
       if (!active) return;
-      if (initialPosition) await new Promise((resolve, reject) => {
-        rendition.once("relocated", resolve);
-        rendition.display(initialPosition).catch(reject);
-      });
+      if (initialPosition) await displayReady(rendition, initialPosition);
       if (!active) return;
       ready = true; setStatus("");
       callbacks.current.onContents(flattenToc(navigation.toc));
@@ -211,7 +224,7 @@ const OriginalEpubReader = forwardRef(function OriginalEpubReader({ book, vocabu
       resize.observe(viewport.current);
     })().catch(handleError);
     return () => { active = false; ready = false; clearTimeout(timer); resize?.disconnect(); listeners.forEach((off) => off()); engine.current = null; rendition?.q.clear(); rendition?.q.stop(); rendition?.destroy(); epub?.destroy(); };
-  }, [book.id, book.epubArchive]);
+  }, [book.id, book.epubArchive, attempt]);
   useEffect(() => { refreshMarks.current(); }, [vocabulary]);
   useEffect(() => { engine.current?.rendition.getContents().forEach((contents) => contents._lrWordInteractions?.syncSelection(selectedWord)); }, [selectedWord]);
   useEffect(() => {
@@ -251,13 +264,13 @@ const OriginalEpubReader = forwardRef(function OriginalEpubReader({ book, vocabu
   return <div className="original-epub">
     <article className="reader-page epub-reader-page" style={{ maxWidth: pageWidth, marginInline: "auto" }}>
       {status && <div role="status" className="epub-status">{status}</div>}
-      {error && <div role="alert" className="quiz-error">{error} Textul si marcajele salvate sunt pastrate.</div>}
+      {error && <div role="alert" className="quiz-error">{error} Textul si marcajele salvate sunt pastrate. <button className="secondary-button" onClick={() => { retryAnchor.current = engine.current?.anchorCfi || null; setAttempt((value) => value + 1); }}>Reincearca deschiderea EPUB</button></div>}
       <div className="epub-viewport" ref={viewport} data-restore-target={restoreTarget} data-restore-anchor={initialAnchor} aria-label="Continut EPUB original" />
       {location && <div className="epub-location" title="Pozitii EPUB globale, stabile pe intreaga carte. Numarul paginilor afisate depinde de ecran si font." data-epub-cfi={location.start.cfi}>Pozitia {location.globalPage} din {location.globalTotal} in carte · {Math.round(location.start.percentage * 100)}%</div>}
     </article>
     <div className="page-navigation">
-      <button className="secondary-button" disabled={Boolean(status) || !location || location.atStart || navigating} onClick={() => move("prev")}><ChevronLeft size={18} />Anterioara</button>
-      <button className="primary-button" disabled={Boolean(status) || !location || location.atEnd || navigating} onClick={() => move("next")}>Urmatoarea<ChevronRight size={18} /></button>
+      <button className="secondary-button" disabled={Boolean(status) || Boolean(error) || !location || location.atStart || navigating} onClick={() => move("prev")}><ChevronLeft size={18} />Anterioara</button>
+      <button className="primary-button" disabled={Boolean(status) || Boolean(error) || !location || location.atEnd || navigating} onClick={() => move("next")}>Urmatoarea<ChevronRight size={18} /></button>
     </div>
   </div>;
 });

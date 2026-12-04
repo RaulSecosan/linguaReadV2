@@ -8,8 +8,8 @@ import {
   collection,
   deleteDoc,
   doc,
-  getDoc,
-  getDocs,
+  getDoc as firebaseGetDoc,
+  getDocs as firebaseGetDocs,
   orderBy,
   query,
   setDoc,
@@ -21,9 +21,13 @@ import {
 import { firestoreDb } from "./firebase";
 import { readCache, writeCache, singleFlight } from "./readingCache.js";
 import { validateJournalDate, journalEntry } from "../../shared/journal.mjs";
+import { retryRead } from "../../shared/readRetry.mjs";
+const getDoc = (...args) => retryRead(() => firebaseGetDoc(...args));
+const getDocs = (...args) => retryRead(() => firebaseGetDocs(...args));
 
+export function createFirestoreApi(workspace = import.meta.env.VITE_FIRESTORE_DOCUMENT || "main") {
 const root = import.meta.env.VITE_FIRESTORE_COLLECTION || "linguaread";
-const rootDoc = import.meta.env.VITE_FIRESTORE_DOCUMENT || "main";
+const rootDoc = workspace;
 const aiProxyUrl = import.meta.env.VITE_AI_PROXY_URL || "";
 const rootRef = doc(firestoreDb, root, rootDoc);
 const booksRef = collection(rootRef, "books");
@@ -39,7 +43,8 @@ function newId() {
   return crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
-export const firestoreApi = {
+const firestoreApi = {
+  buildUploadedBook, extractEpub,
   clearSessionCache: () => { contentMemory.clear(); coachStateCache = null; },
   dashboard: async () => {
     const state = await firestoreState();
@@ -348,10 +353,13 @@ export const firestoreApi = {
 
 async function ensureRoot() {
   const snapshot = await getDoc(rootRef);
-  if (!snapshot.exists()) await setDoc(rootRef, { coach: { dailyActivity: {}, dailyProgress: {} } }, { merge: true });
+  if (!snapshot.exists()) {
+    if (rootDoc === "main") throw new Error("Spatiul lui Raul nu este disponibil. Datele nu au fost modificate.");
+    await setDoc(rootRef, { coach: { dailyActivity: {}, dailyProgress: {} } }, { merge: true });
+  }
 }
 
-export async function buildUploadedBook(formData) {
+async function buildUploadedBook(formData) {
   const file = formData.get("book");
   if (!file) throw new Error("Fisierul cartii este obligatoriu.");
   if (file.size > 50 * 1024 * 1024) throw new Error("Cartea depaseste limita de 50 MB.");
@@ -419,7 +427,7 @@ async function extractPdf(file) {
   return { text, sourcePages, chapters: detectPdfChapters(sourcePages), structureVersion: 2 };
 }
 
-export async function extractEpub(file) {
+async function extractEpub(file) {
   const { default: JSZip } = await import("jszip");
   const zip = await JSZip.loadAsync(await file.arrayBuffer());
   const containerXml = await zip.file("META-INF/container.xml")?.async("text");
@@ -568,6 +576,7 @@ async function firestoreState() {
     allVocabulary(),
     getDoc(rootRef),
   ]);
+  if (!rootSnapshot.exists()) await ensureRoot();
   return { books, vocabulary, coach: rootSnapshot.data()?.coach || {} };
 }
 
@@ -845,3 +854,10 @@ function normalizeZipPath(value) {
   }
   return parts.join("/");
 }
+
+return firestoreApi;
+}
+
+export const firestoreApi = createFirestoreApi();
+export const buildUploadedBook = (...args) => firestoreApi.buildUploadedBook(...args);
+export const extractEpub = (...args) => firestoreApi.extractEpub(...args);

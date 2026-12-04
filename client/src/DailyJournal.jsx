@@ -4,11 +4,14 @@ import { journalEntries } from '../../shared/journal.mjs';
 import { DATA_PROVIDER, api } from './api.js';
 import JournalAttachment from './JournalAttachment.jsx';
 import { JournalMatch } from './JournalSearch.jsx';
+import { useSession } from './sessionContext.jsx';
 import { MAX_JOURNAL_FILES, validateJournalFile } from '../../shared/journalAttachments.mjs';
 
 export default function DailyJournal({ date, day, onSave, loading, loadError, onRetry, searchQuery = "", searchFocus, onNavigationLockChange }) {
   const journalRef = useRef(null), entryRefs = useRef(new Map());
-  const draftKey = `lr-journal-draft:${DATA_PROVIDER}:${date}`;
+  const session = useSession();
+  // Keep Raul's existing drafts; new accounts have isolated draft keys.
+  const draftKey = `lr-journal-draft:${DATA_PROVIDER}:${session?.user?.uid && session.user.uid !== 'raul' ? `${session.user.uid}:` : ''}${date}`;
   const empty = () => ({ id: crypto.randomUUID(), text: '', time: '', attachments: [] });
   const [draft, setDraft] = useState(() => {
     try { return JSON.parse(localStorage.getItem(draftKey)) || empty(); } catch { return empty(); }
