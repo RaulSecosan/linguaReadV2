@@ -10,6 +10,7 @@ import {
   FileText,
   Grid2X2,
   GraduationCap,
+  Highlighter,
   Library,
   List,
   ListChecks,
@@ -289,6 +290,7 @@ function App() {
               {bookLoading && !currentBook && <div className="empty-state data-loading" role="status">Se deschide cartea...</div>}
               {!currentBookId && <div className="empty-state">Adauga o carte din Biblioteca pentru a incepe lectura.</div>}
               {currentBook && <Reader
+                key={currentBook.id}
                 book={currentBook}
                 vocabulary={bookVocabulary}
                 onRefresh={refreshBook}
@@ -684,6 +686,14 @@ function Reader({ book, vocabulary, onRefresh, onNotice, theme, onToggleTheme })
   const [editingSelectedVocabulary, setEditingSelectedVocabulary] = useState(false);
   const [selectedEditDraft, setSelectedEditDraft] = useState({});
   const [savingSelectedEdit, setSavingSelectedEdit] = useState(false);
+  const [readingHighlights, setReadingHighlights] = useState([]);
+  const [highlightStart, setHighlightStart] = useState(null);
+  const [highlightStatus, setHighlightStatus] = useState("loading");
+  const [highlightAttempt, setHighlightAttempt] = useState(0);
+  const [writingHighlight, setWritingHighlight] = useState(false);
+  const [highlightTarget, setHighlightTarget] = useState(null);
+  const highlightWrite = useRef(false);
+  const readingText = useRef(null);
   const epubReader = useRef(null);
   const [epubContents, setEpubContents] = useState([]);
   const [epubChapter, setEpubChapter] = useState(null);
@@ -700,6 +710,17 @@ function Reader({ book, vocabulary, onRefresh, onNotice, theme, onToggleTheme })
   const page = pagination.pages[currentPage] || pagination.pages[0];
   const sentences = useMemo(() => page?.sentences || splitSentences(page?.text), [page]);
   const highlighted = useMemo(() => new Set(vocabulary.map((item) => normalizeWord(item.word))), [vocabulary]);
+  function sentenceAnchor(sentenceIndex, target = page) {
+    if (!target) return null;
+    if (target.sourcePage) return { kind: "pdf", group: String(target.sourcePage), position: sentenceIndex };
+    if (!target.chapterId) return null;
+    return { kind: "text", group: target.chapterId, position: (target.sentenceStartIndex || 0) + sentenceIndex };
+  }
+  const hasSentenceHighlight = (index) => {
+    const anchor = sentenceAnchor(index);
+    return anchor && readingHighlights.some(({ start, end }) => start.kind === anchor.kind && start.group === anchor.group
+      && anchor.position >= Math.min(start.position, end.position) && anchor.position <= Math.max(start.position, end.position));
+  };
   const selectedVocabulary = useMemo(
     () => vocabulary.find((item) => normalizeWord(item.word) === normalizeWord(selected?.word || "")),
     [selected?.word, vocabulary],
@@ -737,6 +758,18 @@ function Reader({ book, vocabulary, onRefresh, onNotice, theme, onToggleTheme })
     localStorage.setItem("lr-page-width", String(pageWidth));
     localStorage.setItem("lr-ai-model", model);
   }, [fontSize, fontFamily, pageWidth, model]);
+
+  useEffect(() => {
+    if (!book?.id) return;
+    let active = true;
+    setHighlightStatus("loading");
+    api.readingHighlights(book.id).then((items) => {
+      if (!active) return;
+      setReadingHighlights(items);
+      setHighlightStatus("ready");
+    }).catch(() => { if (active) setHighlightStatus("error"); });
+    return () => { active = false; };
+  }, [book?.id, highlightAttempt]);
 
   useEffect(() => {
     setSelected(null);
@@ -819,6 +852,13 @@ function Reader({ book, vocabulary, onRefresh, onNotice, theme, onToggleTheme })
     });
     return () => window.cancelAnimationFrame(frame);
   }, [currentPage, savedLocalSentenceIndex, savedPageIndex]);
+
+  useEffect(() => {
+    if (!highlightTarget || highlightTarget.page !== currentPage) return;
+    const target = readingText.current?.querySelector(`[data-sentence-index="${highlightTarget.sentence}"]`);
+    target?.scrollIntoView({ block: "center" });
+    setHighlightTarget(null);
+  }, [currentPage, highlightTarget]);
 
   if (!book) return <div className="empty-state">Alege sau incarca o carte.</div>;
 
@@ -974,14 +1014,97 @@ function Reader({ book, vocabulary, onRefresh, onNotice, theme, onToggleTheme })
     setSelected(null);
   };
 
-  const selectWord = (word, sentence, sentenceIndex, tokenIndex) => {
+  const selectWord = (word, sentence, sentenceIndex, tokenIndex, epubAnchor) => {
+    const anchor = hasOriginalEpub ? epubAnchor : sentenceAnchor(sentenceIndex);
+    if (highlightStart) {
+      if (!anchor) return;
+      if (anchor.kind !== highlightStart.anchor.kind || anchor.group !== highlightStart.anchor.group) {
+        onNotice(anchor.kind === "pdf" ? "Alege sfârșitul pasajului pe aceeași pagină PDF." : "Alege sfârșitul pasajului în aceeași secțiune.");
+        return;
+      }
+      void saveHighlight(highlightStart, { anchor, sentence });
+      return;
+    }
     setSelected({
       word,
       sentence,
       sentenceIndex,
       tokenIndex,
+      anchor,
     });
   };
+
+  async function saveHighlight(first, last = first) {
+    if (!first?.anchor || !last?.anchor || highlightWrite.current) return;
+    const start = first.anchor;
+    const end = last.anchor;
+    const duplicate = readingHighlights.some((item) => item.start.kind === start.kind && item.start.group === start.group
+      && ((item.start.position === start.position && item.end.position === end.position)
+        || (item.end.position === start.position && item.start.position === end.position)));
+    if (duplicate) {
+      setHighlightStart(null);
+      setSelected(null);
+      onNotice("Textul este deja marcat.");
+      return;
+    }
+    const label = (first.sentence === last.sentence ? first.sentence
+      : `${first.sentence.slice(0, 130)} … ${last.sentence.slice(0, 130)}`).trim().slice(0, 295);
+    if (!label) return;
+    const item = { id: crypto.randomUUID(), start, end, label };
+    highlightWrite.current = true;
+    setWritingHighlight(true);
+    try {
+      await api.saveReadingHighlight(book.id, item);
+      setReadingHighlights((items) => [item, ...items]);
+      setHighlightStart(null);
+      setSelected(null);
+      onNotice("Marcaj salvat.");
+    } catch {
+      onNotice("Marcajul nu a putut fi salvat. Încearcă din nou.");
+    } finally {
+      highlightWrite.current = false;
+      setWritingHighlight(false);
+    }
+  }
+
+  async function removeHighlight(id) {
+    if (highlightWrite.current) return;
+    highlightWrite.current = true;
+    setWritingHighlight(true);
+    try {
+      await api.deleteReadingHighlight(book.id, id);
+      setReadingHighlights((items) => items.filter((item) => item.id !== id));
+      onNotice("Marcaj eliminat.");
+    } catch {
+      onNotice("Marcajul nu a putut fi eliminat.");
+    } finally {
+      highlightWrite.current = false;
+      setWritingHighlight(false);
+    }
+  }
+
+  async function openHighlight(item) {
+    setHighlightStart(null);
+    setSelected(null);
+    try {
+      if (item.start.kind === "epub") {
+        await epubReader.current.showHighlight(item);
+        return;
+      }
+      const position = Math.min(item.start.position, item.end.position);
+      const index = pagination.pages.findIndex((target) => item.start.kind === "pdf"
+        ? String(target.sourcePage) === item.start.group
+        : target.chapterId === item.start.group && position >= target.sentenceStartIndex && position <= target.sentenceEndIndex);
+      if (index < 0) {
+        onNotice("Marcajul nu mai poate fi localizat în carte.");
+        return;
+      }
+      goToPage(index);
+      setHighlightTarget({ page: index, sentence: position - (pagination.pages[index].sentenceStartIndex || 0) });
+    } catch (error) {
+      onNotice(error.message);
+    }
+  }
 
   return (
     <section className={`reader-shell ${theme}`}>
@@ -1079,7 +1202,21 @@ function Reader({ book, vocabulary, onRefresh, onNotice, theme, onToggleTheme })
         </nav>
 
         <div className="reader-stage">
-        {hasOriginalEpub ? <OriginalEpubReader ref={epubReader} book={book} vocabulary={vocabulary} selectedWord={selected?.word || ""}
+        <details className="reading-highlights">
+          <summary><Highlighter size={16} aria-hidden="true" /> Marcaje în text {readingHighlights.length > 0 && <span>({readingHighlights.length})</span>}</summary>
+          {highlightStatus === "loading" && <p role="status">Se încarcă marcajele…</p>}
+          {highlightStatus === "error" && <p>Marcajele nu au putut fi încărcate. <button className="secondary-button" onClick={() => setHighlightAttempt((value) => value + 1)}>Reîncearcă</button></p>}
+          {highlightStatus === "ready" && readingHighlights.length === 0 && <p>Atinge un cuvânt în text ca să marchezi fraza sau să începi un pasaj.</p>}
+          {readingHighlights.map((item) => <div key={item.id} className="reading-highlight-row">
+            <button type="button" className="reading-highlight-link" onClick={() => openHighlight(item)}>{item.label}</button>
+            <button type="button" className="icon-button" disabled={writingHighlight} onClick={() => removeHighlight(item.id)} aria-label={`Elimină marcajul: ${item.label}`}><Trash2 size={16} /></button>
+          </div>)}
+        </details>
+        {highlightStart && <div className="reading-highlight-prompt">
+          <span role="status">{writingHighlight ? "Se salvează marcajul…" : "Atinge un cuvânt din ultima frază a pasajului."}</span>
+          <button className="secondary-button" disabled={writingHighlight} onClick={() => setHighlightStart(null)}>Anulează</button>
+        </div>}
+        {hasOriginalEpub ? <OriginalEpubReader ref={epubReader} book={book} vocabulary={vocabulary} highlights={readingHighlights} selectedWord={selected?.word || ""}
           onSelectWord={selectWord} onContents={setEpubContents} onChapter={setEpubChapter} onNotice={onNotice} theme={theme}
           fontSize={epubFontSize} fontFamily={epubFontFamily} pageWidth={pageWidth} legacyPages={pagination.pages.length}
           initialAnchor={pagination.pages[Math.max(0, Number(book.progress?.page) || 0)]?.sentences?.[0]} /> : <>
@@ -1093,7 +1230,7 @@ function Reader({ book, vocabulary, onRefresh, onNotice, theme, onToggleTheme })
             <ProgressBar value={progressPercent} />
           </header>
 
-          <div className="reading-content" lang="en">
+          <div ref={readingText} className="reading-content" lang="en">
             {(page?.paragraphs || [{ type: "p", parts: sentences.map((text, sentenceIndex) => ({ text, sentenceIndex, runs: [{ text }] })) }]).map((paragraph, paragraphIndex) => {
               const Tag = /^h[1-6]$/.test(paragraph.type) ? paragraph.type : paragraph.type === "blockquote" ? "blockquote" : "p";
               return (
@@ -1104,7 +1241,8 @@ function Reader({ book, vocabulary, onRefresh, onNotice, theme, onToggleTheme })
                     const sentence = sentences[sentenceIndex] || part.text;
                     let tokenIndex = 0;
                     return (
-                      <span className={`sentence ${savedLocalSentenceIndex === sentenceIndex ? "saved-position-sentence" : ""}`}
+                      <span className={`sentence ${savedLocalSentenceIndex === sentenceIndex ? "saved-position-sentence" : ""} ${hasSentenceHighlight(sentenceIndex) ? "reading-highlighted-sentence" : ""}`}
+                        data-sentence-index={sentenceIndex}
                         ref={savedLocalSentenceIndex === sentenceIndex ? savedSentenceRef : null}
                         key={`${sentenceIndex}-${partIndex}`}>
                         {(part.runs?.length ? part.runs : [{ text: part.text }]).map((run, runIndex) => (
@@ -1180,6 +1318,15 @@ function Reader({ book, vocabulary, onRefresh, onNotice, theme, onToggleTheme })
                   </>
                 )}
               </div>
+              {selected.anchor && highlightStatus === "ready" && <div className="reading-highlight-actions">
+                <button className="secondary-button" disabled={writingHighlight} onClick={() => saveHighlight(selected)}>
+                  <Highlighter size={16} aria-hidden="true" /> Marchează fraza
+                </button>
+                <button className="secondary-button" disabled={writingHighlight} onClick={() => {
+                  setHighlightStart(selected);
+                  setSelected(null);
+                }}>Începe pasaj</button>
+              </div>}
               <div className="active-model">
                 <Sparkles size={14} />
                 {model === "ollama" ? "Mistral local" : "ChatGPT API"}

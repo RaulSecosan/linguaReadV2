@@ -21,10 +21,32 @@ service cloud.firestore {
           && request.resource.data.photo.size() <= 135000
           && (request.resource.data.photo == "" || request.resource.data.photo.matches("data:image/jpeg;base64,[A-Za-z0-9+/=]+"));
       }
+      match /books/{book}/highlights/{highlight} {
+        allow read, delete: if ownsWorkspace(document);
+        allow create: if ownsWorkspace(document)
+          && exists(/databases/$(database)/documents/linguaread/$(document)/books/$(book))
+          && request.resource.data.keys().hasOnly(["start", "end", "label", "createdAt"])
+          && validHighlightAnchor(request.resource.data.start)
+          && validHighlightAnchor(request.resource.data.end)
+          && request.resource.data.start.kind == request.resource.data.end.kind
+          && request.resource.data.start.group == request.resource.data.end.group
+          && request.resource.data.label is string
+          && request.resource.data.label.size() > 0
+          && request.resource.data.label.size() <= 300
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.createdAt == request.time;
+      }
       match /{subcollection}/{subdocument} {
         allow read, write: if ownsWorkspace(document)
           && subcollection in ["books", "bookContent", "vocabulary", "journal", "journalFiles"];
       }
+    }
+    function validHighlightAnchor(anchor) {
+      return anchor is map && anchor.keys().hasOnly(["kind", "group", "position"])
+        && anchor.group is string && anchor.group.size() > 0 && anchor.group.size() <= 512
+        && ((anchor.kind == "epub" && anchor.position is string
+          && anchor.position.size() <= 2048 && anchor.position.matches("epubcfi[(].+[)]"))
+          || (anchor.kind in ["pdf", "text"] && anchor.position is int && anchor.position >= 0));
     }
   }
 }

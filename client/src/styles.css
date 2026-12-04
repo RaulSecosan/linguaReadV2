@@ -4193,3 +4193,67 @@ h3 {
   .topbar-actions { width: auto; flex-direction: row; align-items: center; }
   .topbar-actions .theme-toggle { width: 40px; min-width: 40px; height: 40px; }
 }
+
+.reading-highlights {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.reading-highlights summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  color: var(--ink);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.reading-highlights summary::-webkit-details-marker { display: none; }
+.reading-highlights summary::after { content: "+"; margin-inline-start: auto; }
+.reading-highlights[open] summary::after { content: "−"; }
+.reading-highlights p { margin: 0; padding: 0 12px 12px; color: var(--muted); font-size: .9rem; }
+.reading-highlight-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.reading-highlight-link {
+  min-width: 0;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.reading-highlight-link:hover { text-decoration: underline; }
+.reading-highlight-prompt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: .9rem;
+}
+
+.reading-highlight-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 8px; }
+.reading-highlight-actions button { min-height: 36px; }
+.reading-highlighted-sentence {
+  background: #70c8ac72;
+  border-radius: 2px;
+  box-decoration-break: clone;
+}

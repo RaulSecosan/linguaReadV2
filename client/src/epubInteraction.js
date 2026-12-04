@@ -15,14 +15,14 @@ export function installWordInteractions(contents, onSelect) {
   overlay.setAttribute('aria-hidden', 'true');
   overlay.style.cssText = `all:initial!important;display:block!important;position:${hostFrame ? 'absolute' : 'fixed'}!important;inset:0!important;overflow:hidden!important;pointer-events:none!important;z-index:2147483000!important;`;
   const layers = {};
-  for (const name of ['saved', 'hover', 'selected']) {
+  for (const name of ['passages', 'saved', 'hover', 'selected']) {
     layers[name] = paintDoc.createElement('div');
     layers[name].setAttribute('data-lr-layer', name);
     layers[name].style.cssText = 'all:initial!important;pointer-events:none!important;';
     overlay.appendChild(layers[name]);
   }
   host.appendChild(overlay);
-  let saved = [], hovered = null, selected = null, pointerStart = null, frame = 0, selectionTimer = 0, moved = false, disposed = false;
+  let saved = [], passages = [], hovered = null, selected = null, pointerStart = null, frame = 0, selectionTimer = 0, moved = false, disposed = false;
   const originalCursor = doc.body.style.cursor;
   const frameObserver = hostFrame ? new MutationObserver(() => { if (!hostFrame.isConnected) destroy(); }) : null;
   frameObserver?.observe(host, { childList: true, subtree: true });
@@ -38,8 +38,8 @@ export function installWordInteractions(contents, onSelect) {
         const mark = paintDoc.createElement('i');
         const left = hostFrame ? frameBox.left + rect.left * scaleX - hostBox.left : rect.left;
         const top = hostFrame ? frameBox.top + rect.top * scaleY - hostBox.top : rect.top;
-        const background = name === 'selected' ? '#f7cf59aa' : name === 'hover' ? '#73d7c477' : '#eed88788';
-        const border = name === 'saved' ? 'none' : `1px solid ${name === 'selected' ? '#167a6f' : '#167a6f77'}`;
+        const background = name === 'passages' ? '#70c8ac72' : name === 'selected' ? '#f7cf59aa' : name === 'hover' ? '#73d7c477' : '#eed88788';
+        const border = name === 'saved' || name === 'passages' ? 'none' : `1px solid ${name === 'selected' ? '#167a6f' : '#167a6f77'}`;
         mark.style.cssText = `all:initial!important;display:block!important;position:absolute!important;pointer-events:none!important;left:${left}px!important;top:${top}px!important;width:${rect.width * scaleX}px!important;height:${rect.height * scaleY}px!important;background:${background}!important;outline:${border}!important;border-radius:2px!important;`;
         layer.appendChild(mark);
       }
@@ -48,6 +48,7 @@ export function installWordInteractions(contents, onSelect) {
   let touchSurface;
   function redraw() {
     if (disposed) return;
+    paint('passages', passages);
     paint('saved', saved); paint('hover', hovered ? [hovered.range] : []); paint('selected', selected ? [selected.range] : []);
     touchSurface?.redraw();
   }
@@ -71,9 +72,12 @@ export function installWordInteractions(contents, onSelect) {
     const range = doc.createRange(); range.setStart(first.node, start - first.start); range.setEnd(last.node, end - last.start); return range;
   }
   function result(data, match, range) {
-    const sentence = [...data.text.matchAll(/[^.!?]+[.!?]+[”’"']?|[^.!?]+$/g)]
-      .find((part) => match.index >= part.index && match.index < part.index + part[0].length)?.[0] || data.text;
-    return { word: match[0], sentence: sentence.replace(/\s+/g, ' ').trim(), range };
+    const part = [...data.text.matchAll(/[^.!?]+[.!?]+[”’"']?|[^.!?]+$/g)]
+      .find((item) => match.index >= item.index && match.index < item.index + item[0].length);
+    const sentence = part?.[0] || data.text;
+    const offset = part?.index || 0;
+    const sentenceRange = makeRange(data, offset + sentence.length - sentence.trimStart().length, offset + sentence.trimEnd().length);
+    return { word: match[0], sentence: sentence.replace(/\s+/g, ' ').trim(), range, sentenceRange };
   }
   function atPoint(x, y, tolerance = 1, target = null) {
     let caret;
@@ -133,9 +137,12 @@ export function installWordInteractions(contents, onSelect) {
     selected = value; overlay.dataset.lrSelectedWord = value.word;
     paint('selected', [value.range]);
     if (!same) {
-      let cfi;
-      try { cfi = contents.cfiFromRange?.(value.range); } catch { /* Selection works even without a restorable CFI. */ }
-      onSelect(value.word, value.sentence, cfi);
+      let cfi, sentenceCfi;
+      try {
+        cfi = contents.cfiFromRange?.(value.range);
+        if (value.sentenceRange) sentenceCfi = contents.cfiFromRange?.(value.sentenceRange);
+      } catch { /* Selection works even without a restorable CFI. */ }
+      onSelect(value.word, value.sentence, cfi, sentenceCfi);
     }
   }
   function hover(event) {
@@ -179,6 +186,16 @@ export function installWordInteractions(contents, onSelect) {
   });
   touchSurface.redraw();
   return {
+    setPassageRanges(ranges) {
+      if (win.CSS?.highlights && win.Highlight) {
+        const mark = new win.Highlight(...ranges);
+        mark.priority = -1;
+        win.CSS.highlights.set('lr-passages', mark);
+      } else {
+        passages = ranges;
+        paint('passages', passages);
+      }
+    },
     setSavedRanges(ranges) {
       if (win.CSS?.highlights && win.Highlight) { win.CSS.highlights.set('lr-vocabulary', new win.Highlight(...ranges)); saved = []; }
       else saved = ranges;

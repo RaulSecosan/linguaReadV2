@@ -24,6 +24,7 @@ const sdk = `
   throw Error('Unexpected query '+ref.path);
  }
  export async function runTransaction(db,callback){return callback({get:async ref=>snapshot(state.journals[ref.path.split('/').at(-1)]),set:(ref,value)=>{counts.writes++;state.journals[ref.path.split('/').at(-1)]=structuredClone(value)}})}
+ export const serverTimestamp=()=>{throw Error('Unexpected server timestamp')};
  export const setDoc=async()=>{throw Error('Unexpected write')};export const updateDoc=async()=>{};export const deleteDoc=async()=>{};export const writeBatch=()=>{const pending=[];return {set:(ref,value)=>pending.push([ref.path,value]),commit:async()=>{for(const [path,value] of pending)state.files[path]=structuredClone(value)}}};
 `;
 const built = await build({stdin:{contents:source+'\nexport {counts,state} from "firebase/firestore";',resolveDir:fileURLToPath(new URL('../client/src/',import.meta.url))},bundle:true,write:false,platform:'node',format:'esm',external:['jszip','pdfjs-dist','pdfjs-dist/*'],define:{'import.meta.env':'{}'},plugins:[{name:'mock',setup(p){p.onResolve({filter:/^firebase\/firestore$/},()=>({path:'sdk',namespace:'mock'}));p.onResolve({filter:/^\.\/firebase$/},()=>({path:'app',namespace:'mock'}));p.onLoad({filter:/.*/,namespace:'mock'},a=>({contents:a.path==='sdk'?sdk:'export const firestoreDb={};',loader:'js'}));}}]});

@@ -89,6 +89,9 @@ async function providerApi() {
   return providerPromise;
 }
 
+const highlightKey = (bookId) => `lr-highlights:${DATA_PROVIDER}:${API_BASE}:${bookId}`;
+const localHighlights = (bookId) => JSON.parse(localStorage.getItem(highlightKey(bookId)) || "[]");
+
 export const api = {
   clearSessionCache: async () => { if (providerPromise) (await providerPromise).clearSessionCache?.(); },
   dashboard: async () => {
@@ -118,6 +121,17 @@ export const api = {
   saveReadingPosition: async (bookId, payload) => (await providerApi()).saveReadingPosition(bookId, payload),
   addBookmark: async (bookId, payload) => (await providerApi()).addBookmark(bookId, payload),
   deleteBookmark: async (bookId, bookmarkId) => (await providerApi()).deleteBookmark(bookId, bookmarkId),
+  readingHighlights: async (bookId) => DATA_PROVIDER === "firestore"
+    ? (await providerApi()).readingHighlights(bookId)
+    : localHighlights(bookId),
+  saveReadingHighlight: async (bookId, item) => {
+    if (DATA_PROVIDER === "firestore") return (await providerApi()).saveReadingHighlight(bookId, item);
+    localStorage.setItem(highlightKey(bookId), JSON.stringify([item, ...localHighlights(bookId).filter(({ id }) => id !== item.id)]));
+  },
+  deleteReadingHighlight: async (bookId, id) => {
+    if (DATA_PROVIDER === "firestore") return (await providerApi()).deleteReadingHighlight(bookId, id);
+    localStorage.setItem(highlightKey(bookId), JSON.stringify(localHighlights(bookId).filter((item) => item.id !== id)));
+  },
   vocabulary: async (params = {}) => (await providerApi()).vocabulary(params),
   saveVocabulary: async (payload) => (await providerApi()).saveVocabulary(payload),
   updateVocabulary: async (id, payload) => (await providerApi()).updateVocabulary(id, payload),

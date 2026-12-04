@@ -17,6 +17,7 @@ test('a warmed Coach task click performs one transaction without scanning books 
     export async function getDocs(ref){__counts.getDocs++;return {docs:ref.path.endsWith('/books')?[{data:()=>({id:'b',wordCount:1000,progress:{page:2,percent:10}})}]:[]}}
     export async function runTransaction(db,callback){let pending;const value=await callback({get:async()=>{__counts.transactionReads++;return {exists:()=>true,data:()=>structuredClone(root)}},update:(ref,patch)=>{__counts.writes++;pending=patch}});if(pending)root={...root,...pending};return value}
     export const setDoc=async()=>{throw new Error('Unexpected nontransactional write')};
+    export const serverTimestamp=()=>{throw new Error('Unexpected server timestamp')};
     export const updateDoc=async()=>{};export const deleteDoc=async()=>{};export const writeBatch=()=>{};
     export const __root=()=>structuredClone(root);
   `;

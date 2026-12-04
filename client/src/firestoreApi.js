@@ -17,6 +17,7 @@ import {
   writeBatch,
   where,
   runTransaction,
+  serverTimestamp,
 } from "firebase/firestore";
 import { firestoreDb } from "./firebase";
 import { readCache, writeCache, singleFlight } from "./readingCache.js";
@@ -89,7 +90,10 @@ const firestoreApi = {
     return firestoreApi.book(bookId);
   },
   deleteBook: async (bookId, keepVocabulary = false) => {
-    await deleteDoc(doc(booksRef, bookId));
+    const bookRef = doc(booksRef, bookId);
+    const marks = await getDocs(collection(bookRef, "highlights"));
+    await deleteDoc(bookRef);
+    await Promise.all(marks.docs.map((item) => deleteDoc(item.ref)));
     await deleteContentChunks(bookId);
     if (!keepVocabulary) {
       const vocab = await getDocs(vocabularyRef);
@@ -97,6 +101,14 @@ const firestoreApi = {
     }
     return true;
   },
+  readingHighlights: async (bookId) => {
+    const snapshot = await getDocs(query(collection(booksRef, bookId, "highlights"), orderBy("createdAt", "desc")));
+    return snapshot.docs.map((item) => ({ ...item.data(), id: item.id }));
+  },
+  saveReadingHighlight: async (bookId, { id, ...highlight }) => {
+    await setDoc(doc(booksRef, bookId, "highlights", id), { ...highlight, createdAt: serverTimestamp() });
+  },
+  deleteReadingHighlight: (bookId, id) => deleteDoc(doc(booksRef, bookId, "highlights", id)),
   updateProgress: async (bookId, payload) => {
     const bookRef = doc(booksRef, bookId);
     const bookSnapshot = await getDoc(bookRef);

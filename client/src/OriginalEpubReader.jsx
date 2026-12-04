@@ -41,7 +41,23 @@ async function findAnchor(book, anchor) {
 function flattenToc(toc) {
   return toc.flatMap((item) => [{ id: item.id || item.href, href: item.href, title: item.label.trim() }, ...flattenToc(item.subitems || [])]);
 }
-const OriginalEpubReader = forwardRef(function OriginalEpubReader({ book, vocabulary, selectedWord, onSelectWord, onContents, onChapter, onNotice, theme, fontSize, fontFamily, pageWidth, initialAnchor, legacyPages }, ref) {
+function markPassages(contents, highlights) {
+  const ranges = [];
+  for (const { start, end } of highlights) {
+    if (start.kind !== "epub" || start.group !== contents.cfiBase) continue;
+    try {
+      const first = contents.range(start.position);
+      const last = contents.range(end.position);
+      const ordered = first.compareBoundaryPoints(0, last) <= 0 ? [first, last] : [last, first];
+      const range = ordered[0].cloneRange();
+      range.setEnd(ordered[1].endContainer, ordered[1].endOffset);
+      if (!range.collapsed) ranges.push(range);
+    } catch { /* An outdated anchor must not prevent the EPUB from opening. */ }
+  }
+  contents._lrWordInteractions?.setPassageRanges(ranges);
+}
+
+const OriginalEpubReader = forwardRef(function OriginalEpubReader({ book, vocabulary, highlights, selectedWord, onSelectWord, onContents, onChapter, onNotice, theme, fontSize, fontFamily, pageWidth, initialAnchor, legacyPages }, ref) {
   const viewport = useRef(null);
   const engine = useRef(null);
   const callbacks = useRef({ onSelectWord, onContents, onChapter, onNotice });
@@ -50,6 +66,8 @@ const OriginalEpubReader = forwardRef(function OriginalEpubReader({ book, vocabu
   if (!selectedWord) selectedRef.current = { word: "", cfi: null };
   const words = useRef(vocabulary);
   words.current = vocabulary;
+  const passages = useRef(highlights);
+  passages.current = highlights;
   const [attempt, setAttempt] = useState(0);
   const retryAnchor = useRef(null);
   const [status, setStatus] = useState("Se deschide EPUB-ul original...");
@@ -68,6 +86,13 @@ const OriginalEpubReader = forwardRef(function OriginalEpubReader({ book, vocabu
     return () => media.removeEventListener("change", update);
   }, []);
   useImperativeHandle(ref, () => ({
+    showHighlight: async ({ start, end }) => {
+      const current = engine.current;
+      if (!current?.jump) throw new Error("Cartea încă se încarcă.");
+      const cfi = current.rendition.epubcfi.compare(start.position, end.position) <= 0 ? start.position : end.position;
+      await current.jump(cfi);
+      viewport.current?.scrollIntoView({ block: "center" });
+    },
     display: (target) => (engine.current?.jump?.(target) || engine.current?.rendition.display(target))?.catch((err) => callbacks.current.onNotice(err.message)),
     resume: async (position) => {
       if (!engine.current) throw new Error("Cartea inca se incarca. Incearca din nou dupa deschidere.");
@@ -125,15 +150,19 @@ const OriginalEpubReader = forwardRef(function OriginalEpubReader({ book, vocabu
         const doc = contents.document;
         // Preserve original CSS, fonts and images. Only add saved-word decoration.
         const style = doc.createElement("style"); style.dataset.linguaread = "highlights";
-        style.textContent = "html,body{background:transparent!important;} ::highlight(lr-vocabulary){background-color:#eed88799;color:inherit;}";
+        style.textContent = "html,body{background:transparent!important;} ::highlight(lr-vocabulary){background-color:#eed88799;color:inherit;} ::highlight(lr-passages){background-color:#70c8ac72;color:inherit;}";
         doc.head.appendChild(style);
-        const interactions = installWordInteractions(contents, (word, sentence, cfi) => {
+        const interactions = installWordInteractions(contents, (word, sentence, cfi, sentenceCfi) => {
           selectedRef.current = { word, cfi };
-          callbacks.current.onSelectWord(word, sentence, 0, `epub-${Date.now()}`);
+          const anchor = sentenceCfi && contents.cfiBase
+            ? { kind: "epub", group: contents.cfiBase, position: sentenceCfi }
+            : null;
+          callbacks.current.onSelectWord(word, sentence, 0, `epub-${Date.now()}`, anchor);
         });
         contents._lrWordInteractions = interactions;
         listeners.push(() => interactions.destroy());
         markContents(contents);
+        markPassages(contents, passages.current);
         interactions.restoreSelection(selectedRef.current.word, selectedRef.current.cfi);
       });
       refreshMarks.current = () => rendition.getContents().forEach(markContents);
@@ -226,6 +255,9 @@ const OriginalEpubReader = forwardRef(function OriginalEpubReader({ book, vocabu
     return () => { active = false; ready = false; clearTimeout(timer); resize?.disconnect(); listeners.forEach((off) => off()); engine.current = null; rendition?.q.clear(); rendition?.q.stop(); rendition?.destroy(); epub?.destroy(); };
   }, [book.id, book.epubArchive, attempt]);
   useEffect(() => { refreshMarks.current(); }, [vocabulary]);
+  useEffect(() => {
+    engine.current?.rendition.getContents().forEach((contents) => markPassages(contents, highlights));
+  }, [highlights]);
   useEffect(() => { engine.current?.rendition.getContents().forEach((contents) => contents._lrWordInteractions?.syncSelection(selectedWord)); }, [selectedWord]);
   useEffect(() => {
     const current = engine.current;
