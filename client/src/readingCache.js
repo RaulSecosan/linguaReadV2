@@ -35,6 +35,18 @@ export async function writeCache(key, value) {
   } catch { /* Storage restrictions must never prevent reading a book. */ }
 }
 
+export async function clearReadingCache() {
+  try {
+    const db = await openCache();
+    if (!db) return;
+    await new Promise((resolve) => {
+      const transaction = db.transaction('content', 'readwrite');
+      transaction.objectStore('content').clear();
+      transaction.oncomplete = transaction.onerror = transaction.onabort = resolve;
+    });
+  } catch { /* Disposable reading copies only; never clear cloud data or journal drafts. */ }
+}
+
 // Share concurrent requests, but never retain failed reads or cache mutable metadata.
 export function singleFlight() {
   const pending = new Map();

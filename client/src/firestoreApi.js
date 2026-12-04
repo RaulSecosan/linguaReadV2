@@ -40,6 +40,7 @@ function newId() {
 }
 
 export const firestoreApi = {
+  clearSessionCache: () => { contentMemory.clear(); coachStateCache = null; },
   dashboard: async () => {
     const state = await firestoreState();
     return { books: state.books, vocabulary: state.vocabulary, stats: computeStatistics(state) };

@@ -79,6 +79,7 @@ async function providerApi() {
 }
 
 export const api = {
+  clearSessionCache: async () => { if (providerPromise) (await providerPromise).clearSessionCache?.(); },
   dashboard: async () => {
     const provider = await providerApi();
     if (provider.dashboard) return provider.dashboard();

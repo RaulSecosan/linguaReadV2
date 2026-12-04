@@ -36,6 +36,7 @@ import { API_BASE, DATA_PROVIDER, api } from "./api";
 import { chapterTitle, paginateBook, splitSentences } from "./readingLayout";
 import { previewCoachTasks, coachDateKey } from "../../shared/coachProgress.mjs";
 import ActivityCalendar from "./ActivityCalendar";
+import AccountControls from "./AccountControls.jsx";
 import DailyJournal from "./DailyJournal.jsx";
 import JournalSearch from "./JournalSearch.jsx";
 import { searchJournal } from "../../shared/journalSearch.mjs";
@@ -236,6 +237,7 @@ function App() {
             <h1>{navigation.find((item) => item.id === activeView)?.label || "LinguaRead"}</h1>
           </div>
           <div className="topbar-actions">
+            <AccountControls />
             <button
               className="icon-button theme-toggle"
               onClick={() => setAppTheme(appTheme === "light" ? "dark" : "light")}

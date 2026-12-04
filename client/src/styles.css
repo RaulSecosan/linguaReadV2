@@ -4056,3 +4056,29 @@ h3 {
 .journal-search-target:focus { outline: 2px solid var(--teal); outline-offset: 2px; }
 .calendar-day.journal-search-day, .week-progress button.journal-search-day { box-shadow: inset 0 0 0 1px var(--teal); border-radius: 5px; }
 @media (max-width: 650px) { .journal-search-input input { font-size: 16px; } }
+
+.auth-loading, .auth-page { min-height: 100svh; display: grid; place-items: center; padding: 24px; background: #f2f4f1; color: #18201f; }
+.auth-card { width: min(100%, 430px); padding: 32px; border: 1px solid #dce2de; border-radius: 12px; background: #fff; box-shadow: var(--shadow-md); }
+.auth-brand { display: flex; gap: 12px; align-items: center; margin-bottom: 28px; font-size: 20px; }
+.auth-brand .brand-mark { width: 40px; height: 40px; }
+.auth-lock { color: #167a6f; }
+.auth-card h1 { font-size: 25px; margin: 14px 0 8px; }
+.auth-card > p { line-height: 1.65; color: #687370; font-size: .9rem; }
+.auth-card form, .auth-card label { display: grid; gap: 8px; }
+.auth-card form { gap: 16px; margin-top: 24px; }
+.auth-card label { font-size: .85rem; font-weight: 600; }
+.auth-card .auth-remember { display: flex; align-items: center; gap: 8px; color: #687370; font-weight: 400; }
+.auth-remember input { width: 17px; min-height: 17px; height: 17px; accent-color: #167a6f; }
+.auth-card form > button, .auth-google { width: 100%; justify-content: center; }
+.auth-reset { border: 0; background: transparent; padding: 14px 0; color: #167a6f; font-size: .85rem; }
+.auth-divider { display: flex; align-items: center; gap: 12px; color: #687370; margin: 4px 0 16px; font-size: .8rem; }
+.auth-divider::before, .auth-divider::after { content: ''; height: 1px; background: #dce2de; flex: 1; }
+.auth-help { display: block; color: #687370; line-height: 1.6; margin-top: 16px; font-size: .78rem; }
+.auth-message { padding: 12px; background: #dff1ed; border-radius: 7px; color: #0d6259 !important; }
+.account-menu { position: relative; }
+.account-menu summary { list-style: none; cursor: pointer; }
+.account-menu summary::-webkit-details-marker { display: none; }
+.account-popover { position: absolute; right: 0; top: calc(100% + 10px); z-index: 100; display: grid; gap: 12px; width: min(280px, calc(100vw - 32px)); padding: 16px; border: 1px solid var(--line); background: var(--surface); border-radius: 9px; box-shadow: var(--shadow-md); }
+.account-popover small { overflow-wrap: anywhere; color: var(--muted); }
+.account-linked { color: var(--teal); font-size: .8rem; }
+@media (max-width: 650px) { .auth-page { padding: 16px; } .auth-card { padding: 24px; } .auth-card input:not([type=checkbox]) { font-size: 16px; } }
