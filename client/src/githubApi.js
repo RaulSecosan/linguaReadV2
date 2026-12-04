@@ -1,4 +1,5 @@
 import { validateJournalDate, journalEntry } from "../../shared/journal.mjs";
+import { normalizeWordMeanings } from "../../shared/wordMeanings.mjs";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { firestoreDb } from "./firebase";
 
@@ -357,12 +358,15 @@ export const githubApi = {
     if (!book) throw new Error("Cartea nu a fost gasita.");
     const normalized = normalizeWord(payload.word);
     const existing = data.vocabulary.find((item) => item.bookId === book.id && normalizeWord(item.word) === normalized);
+    const meanings = Array.isArray(payload.meanings)
+      ? { meanings: normalizeWordMeanings(payload.meanings, payload.translation || existing?.translation) } : {};
     if (existing) {
       Object.assign(existing, {
         translation: payload.translation || existing.translation,
         sentence: payload.sentence || existing.sentence,
         sentenceRo: payload.sentenceRo || existing.sentenceRo,
         explanation: payload.explanation || existing.explanation,
+        ...meanings,
         updatedAt: new Date().toISOString(),
       });
       return existing;
@@ -376,6 +380,7 @@ export const githubApi = {
       sentence: payload.sentence,
       sentenceRo: payload.sentenceRo,
       explanation: payload.explanation || "",
+      ...meanings,
       model: payload.model || "local",
       learned: false,
       createdAt: new Date().toISOString(),

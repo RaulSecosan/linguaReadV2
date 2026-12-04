@@ -23,6 +23,7 @@ import { firestoreDb } from "./firebase";
 import { readCache, writeCache, singleFlight } from "./readingCache.js";
 import { validateJournalDate, journalEntry } from "../../shared/journal.mjs";
 import { retryRead } from "../../shared/readRetry.mjs";
+import { normalizeWordMeanings } from "../../shared/wordMeanings.mjs";
 const getDoc = (...args) => retryRead(() => firebaseGetDoc(...args));
 const getDocs = (...args) => retryRead(() => firebaseGetDocs(...args));
 
@@ -181,12 +182,15 @@ const firestoreApi = {
       item.bookId === book.id && normalizeWord(item.word) === normalized
     );
     const now = new Date().toISOString();
+    const meanings = Array.isArray(payload.meanings)
+      ? { meanings: normalizeWordMeanings(payload.meanings, payload.translation || existing?.translation) } : {};
     const item = existing ? {
       ...existing,
       translation: payload.translation || existing.translation,
       sentence: payload.sentence || existing.sentence,
       sentenceRo: payload.sentenceRo || existing.sentenceRo,
       explanation: payload.explanation || existing.explanation,
+      ...meanings,
       updatedAt: now,
     } : {
       id: newId(),
@@ -197,6 +201,7 @@ const firestoreApi = {
       sentence: payload.sentence,
       sentenceRo: payload.sentenceRo,
       explanation: payload.explanation || "",
+      ...meanings,
       model: payload.model || "local",
       learned: false,
       createdAt: now,
@@ -220,11 +225,11 @@ const firestoreApi = {
     return { ...snapshot.data(), ...patch };
   },
   deleteVocabulary: (id) => deleteDoc(doc(vocabularyRef, id)),
-  translate: async ({ word, sentence, model }) => {
+  translate: async ({ word, sentence, model }, { signal } = {}) => {
     if (model === "ollama") {
       throw new Error("Mistral local nu poate rula din Firebase Hosting. Alege ChatGPT API.");
     }
-    if (aiProxyUrl) return aiProxyRequest("/translate", { word, sentence });
+    if (aiProxyUrl) return aiProxyRequest("/translate", { word, sentence }, signal);
     return {
       translation: word,
       sentenceRo: sentence,
@@ -610,9 +615,10 @@ function filterVocabulary(rows, params = {}) {
   });
 }
 
-async function aiProxyRequest(path, payload) {
+async function aiProxyRequest(path, payload, signal) {
   const response = await fetch(`${aiProxyUrl.replace(/\/$/, "")}${path}`, {
     method: "POST",
+    signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });

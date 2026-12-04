@@ -42,11 +42,12 @@ service cloud.firestore {
       }
     }
     function validHighlightAnchor(anchor) {
-      return anchor is map && anchor.keys().hasOnly(["kind", "group", "position"])
+      return anchor is map && anchor.keys().hasOnly(["kind", "group", "position", "word"])
         && anchor.group is string && anchor.group.size() > 0 && anchor.group.size() <= 512
-        && ((anchor.kind == "epub" && anchor.position is string
+        && ((anchor.kind == "epub" && !("word" in anchor) && anchor.position is string
           && anchor.position.size() <= 2048 && anchor.position.matches("epubcfi[(].+[)]"))
-          || (anchor.kind in ["pdf", "text"] && anchor.position is int && anchor.position >= 0));
+          || (anchor.kind in ["pdf", "text"] && anchor.position is int && anchor.position >= 0
+            && (!("word" in anchor) || (anchor.word is int && anchor.word >= 0))));
     }
   }
 }

@@ -1,4 +1,5 @@
 import { handleSpeech } from './speech.js';
+import { normalizeWordMeanings } from "../../shared/wordMeanings.mjs";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
@@ -38,15 +39,18 @@ Return ONLY JSON with:
 - translation: concise Romanian translation of the selected word only
 - sentenceRo: complete sentence translated naturally into Romanian
 - explanation: concise Romanian explanation of the word in this context
+- meanings: array of up to 4 short Romanian equivalents for other common senses of the English word, including noun and verb senses when relevant. Pick distinct dictionary senses before translating them. For "bank" beside a river, examples are "bancă (finanțe)", "rezervă (de sânge)" and "a înclina (un avion)". Return one label per sense, so "bancă" and "instituție bancară" cannot both appear. Omit the contextual sense and rare or invented meanings. Use an empty array when there are no other common senses.
 Use common contemporary Romanian. Translate exactly the selected word.
 INPUT_JSON:
 ${JSON.stringify({ selectedWord: word, englishSentence: sentence })}`;
 
-  const parsed = await openAiJson(env, prompt, 420);
+  const parsed = await openAiJson(env, prompt, 600);
+  const translation = clean(parsed.translation, 240);
   return {
-    translation: clean(parsed.translation, 240),
+    translation,
     sentenceRo: clean(parsed.sentenceRo, 1400),
     explanation: clean(parsed.explanation, 1000),
+    meanings: normalizeWordMeanings(parsed.meanings, translation),
     provider: "openai",
   };
 }

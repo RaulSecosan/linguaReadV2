@@ -41,23 +41,28 @@ async function findAnchor(book, anchor) {
 function flattenToc(toc) {
   return toc.flatMap((item) => [{ id: item.id || item.href, href: item.href, title: item.label.trim() }, ...flattenToc(item.subitems || [])]);
 }
+function passageRange(contents, start, end) {
+  const first = contents.range(start.position);
+  const last = contents.range(end.position);
+  const ordered = first.compareBoundaryPoints(0, last) <= 0 ? [first, last] : [last, first];
+  const range = ordered[0].cloneRange();
+  range.setEnd(ordered[1].endContainer, ordered[1].endOffset);
+  return range;
+}
+
 function markPassages(contents, highlights) {
   const ranges = [];
   for (const { start, end } of highlights) {
     if (start.kind !== "epub" || start.group !== contents.cfiBase) continue;
     try {
-      const first = contents.range(start.position);
-      const last = contents.range(end.position);
-      const ordered = first.compareBoundaryPoints(0, last) <= 0 ? [first, last] : [last, first];
-      const range = ordered[0].cloneRange();
-      range.setEnd(ordered[1].endContainer, ordered[1].endOffset);
+      const range = passageRange(contents, start, end);
       if (!range.collapsed) ranges.push(range);
     } catch { /* An outdated anchor must not prevent the EPUB from opening. */ }
   }
   contents._lrWordInteractions?.setPassageRanges(ranges);
 }
 
-const OriginalEpubReader = forwardRef(function OriginalEpubReader({ book, vocabulary, highlights, selectedWord, onSelectWord, onContents, onChapter, onNotice, theme, fontSize, fontFamily, pageWidth, initialAnchor, legacyPages }, ref) {
+const OriginalEpubReader = forwardRef(function OriginalEpubReader({ book, vocabulary, highlights, selectedWord, highlightPicking, onSelectWord, onContents, onChapter, onNotice, theme, fontSize, fontFamily, pageWidth, initialAnchor, legacyPages }, ref) {
   const viewport = useRef(null);
   const engine = useRef(null);
   const callbacks = useRef({ onSelectWord, onContents, onChapter, onNotice });
@@ -86,6 +91,12 @@ const OriginalEpubReader = forwardRef(function OriginalEpubReader({ book, vocabu
     return () => media.removeEventListener("change", update);
   }, []);
   useImperativeHandle(ref, () => ({
+    highlightText: (start, end) => {
+      const contents = engine.current?.rendition.getContents().find((item) => item.cfiBase === start.group);
+      if (!contents) return "";
+      try { return passageRange(contents, start, end).toString(); }
+      catch { return ""; }
+    },
     showHighlight: async ({ start, end }) => {
       const current = engine.current;
       if (!current?.jump) throw new Error("Cartea încă se încarcă.");
@@ -154,10 +165,12 @@ const OriginalEpubReader = forwardRef(function OriginalEpubReader({ book, vocabu
         doc.head.appendChild(style);
         const interactions = installWordInteractions(contents, (word, sentence, cfi, sentenceCfi) => {
           selectedRef.current = { word, cfi };
-          const anchor = sentenceCfi && contents.cfiBase
-            ? { kind: "epub", group: contents.cfiBase, position: sentenceCfi }
+          const anchor = (position) => position && contents.cfiBase
+            ? { kind: "epub", group: contents.cfiBase, position }
             : null;
-          callbacks.current.onSelectWord(word, sentence, 0, `epub-${Date.now()}`, anchor);
+          callbacks.current.onSelectWord(word, sentence, 0, `epub-${Date.now()}`, {
+            sentence: anchor(sentenceCfi), word: anchor(cfi),
+          });
         });
         contents._lrWordInteractions = interactions;
         listeners.push(() => interactions.destroy());
@@ -258,7 +271,7 @@ const OriginalEpubReader = forwardRef(function OriginalEpubReader({ book, vocabu
   useEffect(() => {
     engine.current?.rendition.getContents().forEach((contents) => markPassages(contents, highlights));
   }, [highlights]);
-  useEffect(() => { engine.current?.rendition.getContents().forEach((contents) => contents._lrWordInteractions?.syncSelection(selectedWord)); }, [selectedWord]);
+  useEffect(() => { engine.current?.rendition.getContents().forEach((contents) => contents._lrWordInteractions?.syncSelection(selectedWord)); }, [selectedWord, highlightPicking]);
   useEffect(() => {
     const current = engine.current;
     if (!current || status) return;

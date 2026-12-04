@@ -15,10 +15,11 @@ export const translateContext = onCall({ secrets: [openAiKey] }, async (request)
   }
 
   const prompt = `You are an English to Romanian reading tutor.
-Return ONLY a valid JSON object with these string keys:
+Return ONLY a valid JSON object with these keys:
 - "translation": the concise Romanian translation of the selected word only
 - "sentenceRo": the complete sentence translated naturally into Romanian
 - "explanation": a concise Romanian explanation of the word's meaning in this exact context
+- "meanings": an array of up to four concise Romanian equivalents for other distinct common senses. Exclude the contextual sense and use an empty array if there are no others.
 Use common, contemporary Romanian. Translate exactly the selected word in context.
 INPUT_JSON:
 ${JSON.stringify({ selectedWord: word, englishSentence: sentence })}`;
@@ -58,6 +59,9 @@ ${JSON.stringify({ selectedWord: word, englishSentence: sentence })}`;
     translation: cleanText(parsed.translation, 240),
     sentenceRo: cleanText(parsed.sentenceRo, 1400),
     explanation: cleanText(parsed.explanation, 1000),
+    meanings: Array.isArray(parsed.meanings)
+      ? parsed.meanings.filter((item) => typeof item === "string").slice(0, 4).map((item) => cleanText(item, 64))
+      : [],
     provider: "openai",
   };
 });

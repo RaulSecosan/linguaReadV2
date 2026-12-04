@@ -2,6 +2,7 @@ import express from "express";
 import { v4 as uuid } from "uuid";
 import { mutateDb, readDb } from "../services/db.js";
 import { rowsToXlsx } from "../services/excelExport.js";
+import { normalizeWordMeanings } from "../../../shared/wordMeanings.mjs";
 
 const router = express.Router();
 
@@ -40,11 +41,14 @@ router.post("/", async (request, response) => {
     if (!book) return null;
     const normalized = normalizeWord(request.body.word);
     const existing = data.vocabulary.find((item) => item.bookId === book.id && normalizeWord(item.word) === normalized);
+    const meanings = Array.isArray(request.body.meanings)
+      ? { meanings: normalizeWordMeanings(request.body.meanings, request.body.translation || existing?.translation) } : {};
     if (existing) {
       existing.translation = request.body.translation || existing.translation;
       existing.sentence = request.body.sentence || existing.sentence;
       existing.sentenceRo = request.body.sentenceRo || existing.sentenceRo;
       existing.explanation = request.body.explanation || existing.explanation;
+      Object.assign(existing, meanings);
       existing.updatedAt = new Date().toISOString();
       return existing;
     }
@@ -58,6 +62,7 @@ router.post("/", async (request, response) => {
       sentence: request.body.sentence,
       sentenceRo: request.body.sentenceRo,
       explanation: request.body.explanation || "",
+      ...meanings,
       model: request.body.model || "gpt",
       learned: false,
       createdAt: new Date().toISOString(),
