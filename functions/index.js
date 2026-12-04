@@ -5,7 +5,7 @@ import { defineSecret } from "firebase-functions/params";
 setGlobalOptions({ region: "europe-west3", maxInstances: 4 });
 
 const openAiKey = defineSecret("OPENAI_API_KEY");
-const openAiModel = process.env.OPENAI_MODEL || "gpt-4o-mini";
+const openAiModel = process.env.OPENAI_MODEL || "gpt-6-luna";
 
 export const translateContext = onCall({ secrets: [openAiKey] }, async (request) => {
   const word = String(request.data?.word || "").trim();
@@ -36,7 +36,7 @@ ${JSON.stringify({ selectedWord: word, englishSentence: sentence })}`;
         { role: "user", content: prompt },
       ],
       response_format: { type: "json_object" },
-      temperature: 0.2,
+      ...(openAiModel === "gpt-6-luna" ? { reasoning_effort: "none" } : { temperature: 0.2 }),
     }),
   });
 

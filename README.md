@@ -24,7 +24,7 @@ Copiază `server/.env.example` în `server/.env` și setează opțional:
 
 ```bash
 OPENAI_API_KEY=...
-OPENAI_MODEL=gpt-4o-mini
+OPENAI_MODEL=gpt-6-luna
 OLLAMA_BASE_URL=http://localhost:11434
 OLLAMA_MODEL=mistral:7b
 ```

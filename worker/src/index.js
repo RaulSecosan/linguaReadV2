@@ -106,6 +106,7 @@ Returnează exclusiv JSON cu headline, insight, dailyTarget, focusAreas, plan, r
 
 async function openAiJson(env, prompt, maxTokens) {
   if (!env.OPENAI_API_KEY) throw httpError("OPENAI_API_KEY lipseste din Worker secrets.", 500);
+  const model = env.OPENAI_MODEL || "gpt-6-luna";
   const response = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: {
@@ -113,14 +114,15 @@ async function openAiJson(env, prompt, maxTokens) {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      model: env.OPENAI_MODEL || "gpt-4o-mini",
+      model,
       messages: [
         { role: "system", content: "Return only valid JSON. No markdown." },
         { role: "user", content: prompt },
       ],
       response_format: { type: "json_object" },
-      temperature: 0.2,
-      max_tokens: maxTokens,
+      ...(model === "gpt-6-luna"
+        ? { reasoning_effort: "none", max_completion_tokens: maxTokens }
+        : { temperature: 0.2, max_tokens: maxTokens }),
     }),
   });
   if (!response.ok) {
@@ -128,7 +130,15 @@ async function openAiJson(env, prompt, maxTokens) {
     throw httpError(data.error?.message || "OpenAI request failed.", 502);
   }
   const data = await response.json();
-  return JSON.parse(data.choices?.[0]?.message?.content || "{}");
+  const choice = data.choices?.[0];
+  if (choice?.finish_reason !== "stop" || !choice.message?.content) {
+    throw httpError("OpenAI nu a returnat un răspuns complet. Încearcă din nou.", 502);
+  }
+  try {
+    return JSON.parse(choice.message.content);
+  } catch {
+    throw httpError("OpenAI nu a returnat un răspuns valid. Încearcă din nou.", 502);
+  }
 }
 
 function json(payload, status = 200) {

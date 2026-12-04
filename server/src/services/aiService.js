@@ -377,6 +377,7 @@ async function callOpenAI(prompt, schema) {
     throw error;
   }
   try {
+    const model = process.env.OPENAI_MODEL || "gpt-6-luna";
     const response = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: {
@@ -384,7 +385,7 @@ async function callOpenAI(prompt, schema) {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: process.env.OPENAI_MODEL || "gpt-4o-mini",
+        model,
         messages: [
           { role: "system", content: "Return valid JSON only." },
           { role: "user", content: prompt },
@@ -397,7 +398,7 @@ async function callOpenAI(prompt, schema) {
             schema: strictJsonSchema(schema),
           },
         } : { type: "json_object" },
-        temperature: 0.2,
+        ...(model === "gpt-6-luna" ? { reasoning_effort: "none" } : { temperature: 0.2 }),
       }),
     });
     if (!response.ok) {
