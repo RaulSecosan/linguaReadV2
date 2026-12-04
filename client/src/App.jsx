@@ -37,6 +37,8 @@ import { chapterTitle, paginateBook, splitSentences } from "./readingLayout";
 import { previewCoachTasks, coachDateKey } from "../../shared/coachProgress.mjs";
 import ActivityCalendar from "./ActivityCalendar";
 import DailyJournal from "./DailyJournal.jsx";
+import JournalSearch from "./JournalSearch.jsx";
+import { searchJournal } from "../../shared/journalSearch.mjs";
 import OriginalEpubReader from "./OriginalEpubReader";
 import { advanceReviewQueue } from "../../shared/reviewQueue.mjs";
 import { normalizeCoach } from "../../shared/coachPresentation.mjs";
@@ -1994,6 +1996,21 @@ function CoachView({ coach: rawCoach, onRefresh, onToggleTask, stats }) {
   const [journal, setJournal] = useState({});
   const [journalLoading, setJournalLoading] = useState(true);
   const [journalError, setJournalError] = useState("");
+  const [journalQuery, setJournalQuery] = useState("");
+  const [journalFocus, setJournalFocus] = useState(null);
+  const [journalNavigationLocked, setJournalNavigationLocked] = useState(false);
+  const journalResults = useMemo(() => searchJournal(journal, journalQuery), [journal, journalQuery]);
+  const journalMatchingDates = useMemo(() => new Set(journalResults.map((item) => item.date)), [journalResults]);
+  const selectJournalDate = (date) => {
+    if (date !== selectedDate && journalNavigationLocked) {
+      setError("Salveaza fisierele selectate inainte de a schimba ziua."); return;
+    }
+    setSelectedDate(date); setJournalFocus(null);
+  };
+  const openJournalResult = (date, entryId) => {
+    if (date !== selectedDate && journalNavigationLocked) return;
+    setSelectedDate(date); setJournalFocus({ date, entryId, request: crypto.randomUUID() });
+  };
   const loadJournal = useCallback(async () => {
     setJournalLoading(true); setJournalError("");
     try { setJournal(await api.journal()); }
@@ -2106,13 +2123,13 @@ function CoachView({ coach: rawCoach, onRefresh, onToggleTask, stats }) {
             </div>
             <div className="streak-tools">
               <span className="streak-badge">{coach?.tracker?.streak || 0} zile consecutive</span>
-              <ActivityCalendar selectedDate={selectedDate} onSelect={setSelectedDate}
+              <ActivityCalendar selectedDate={selectedDate} onSelect={selectJournalDate} matchingDates={journalMatchingDates}
                 activity={coach?.tracker?.activityByDate || {}} progress={coach?.tracker?.progressByDate || {}} journal={journal} />
             </div>
           </div>
           <div className="week-progress">
             {(coach?.tracker?.days || []).map((day) => (
-              <button type="button" key={day.date} className={day.isToday ? "today" : ""} aria-label={`Jurnal ${day.date}`} aria-pressed={selectedDate === day.date} onClick={() => setSelectedDate(day.date)}>
+              <button type="button" key={day.date} className={`${day.isToday ? "today" : ""} ${journalMatchingDates.has(day.date) ? "journal-search-day" : ""}`} aria-label={`Jurnal ${day.date}`} aria-pressed={selectedDate === day.date} onClick={() => selectJournalDate(day.date)}>
                 <span>{day.label}</span>
                 <div className="day-progress-track">
                   <i style={{ height: `${day.percent || (day.hasActivity ? 6 : 0)}%` }} />
@@ -2131,8 +2148,11 @@ function CoachView({ coach: rawCoach, onRefresh, onToggleTask, stats }) {
             } />
           </div>
           <div className="coach-day-detail">
+            <JournalSearch query={journalQuery} onQuery={(value) => { setJournalQuery(value); setJournalFocus(null); }} results={journalResults}
+              loading={journalLoading} error={journalError} onOpen={openJournalResult} navigationLocked={journalNavigationLocked} selectedDate={selectedDate} />
             <DailyJournal key={selectedDate} date={selectedDate} day={journal[selectedDate]} onSave={saveJournal}
-              loading={journalLoading} loadError={journalError} onRetry={loadJournal} />
+              loading={journalLoading} loadError={journalError} onRetry={loadJournal}
+              searchQuery={journalQuery} searchFocus={journalFocus} onNavigationLockChange={setJournalNavigationLocked} />
             <div className="section-heading compact">
               <div>
                 <span className="eyebrow">Jurnal zilnic</span>

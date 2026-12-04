@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pencil, Plus, Check, ChevronDown, Paperclip, X } from 'lucide-react';
 import { journalEntries } from '../../shared/journal.mjs';
 import { DATA_PROVIDER, api } from './api.js';
 import JournalAttachment from './JournalAttachment.jsx';
+import { JournalMatch } from './JournalSearch.jsx';
 import { MAX_JOURNAL_FILES, validateJournalFile } from '../../shared/journalAttachments.mjs';
 
-export default function DailyJournal({ date, day, onSave, loading, loadError, onRetry }) {
+export default function DailyJournal({ date, day, onSave, loading, loadError, onRetry, searchQuery = "", searchFocus, onNavigationLockChange }) {
+  const journalRef = useRef(null), entryRefs = useRef(new Map());
   const draftKey = `lr-journal-draft:${DATA_PROVIDER}:${date}`;
   const empty = () => ({ id: crypto.randomUUID(), text: '', time: '', attachments: [] });
   const [draft, setDraft] = useState(() => {
@@ -18,6 +20,19 @@ export default function DailyJournal({ date, day, onSave, loading, loadError, on
   const attachments = draft.attachments || [];
   const hasContent = Boolean(draft.text.trim() || attachments.length || pendingFiles.length);
   const editing = Boolean(day?.entries?.[draft.id]);
+  useEffect(() => { onNavigationLockChange?.(busy || pendingFiles.length > 0); }, [busy, pendingFiles.length, onNavigationLockChange]);
+  useEffect(() => () => onNavigationLockChange?.(false), [onNavigationLockChange]);
+  useEffect(() => {
+    if (loading || !searchFocus || searchFocus.date !== date) return;
+    const target = entryRefs.current.get(searchFocus.entryId);
+    if (!target || !journalRef.current) return;
+    journalRef.current.open = true;
+    const frame = requestAnimationFrame(() => {
+      target.focus({ preventScroll: true });
+      (target.querySelector('.journal-match') || target).scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [date, searchFocus, loading]);
   function change(next) {
     setDraft(next); setMessage(''); setError('');
     try { localStorage.setItem(draftKey, JSON.stringify(next)); } catch { /* Cloud saving remains available. */ }
@@ -52,17 +67,18 @@ export default function DailyJournal({ date, day, onSave, loading, loadError, on
     finally { setBusy(false); setUploadProgress(''); }
   }
   const label = new Intl.DateTimeFormat('ro-RO', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${date}T12:00:00`));
-  return <details className="daily-journal" aria-label={`Jurnal ${date}`}>
+  return <details ref={journalRef} className="daily-journal" aria-label={`Jurnal ${date}`}>
     <summary className="journal-toggle"><span><span className="eyebrow">Jurnal personal</span><strong>{label}</strong><small>{entries.length ? `${entries.length} ${entries.length === 1 ? "insemnare" : "insemnari"} · Vezi sau scrie in jurnal` : 'Deschide pentru a scrie in jurnal'}</small></span><ChevronDown size={20} aria-hidden="true" /></summary>
     <div className="journal-body">
     {loading && <p role="status">Se incarca insemnarile...</p>}
     {loadError && <div className="quiz-error" role="alert">{loadError} <button type="button" className="secondary-button" onClick={onRetry}>Reincearca</button></div>}
     {!loading && !loadError && !entries.length && <p className="journal-empty">Ce ai realizat astazi? Poti nota si activitati fara ora.</p>}
     <ol className="journal-entries">
-      {entries.map((entry) => <li key={entry.id}>
+      {entries.map((entry) => <li key={entry.id} ref={(node) => { if (node) entryRefs.current.set(entry.id, node); else entryRefs.current.delete(entry.id); }}
+        tabIndex={-1} data-journal-entry={entry.id} className={searchFocus?.date === date && searchFocus.entryId === entry.id ? 'journal-search-target' : ''}>
         <span className="journal-time">{entry.time || 'Fara ora'}</span>
-        <div className="journal-entry-content">{entry.text && <p>{entry.text}</p>}
-          {!!entry.attachments?.length && <div className="journal-file-list">{entry.attachments.map((attachment) => <JournalAttachment key={attachment.id} attachment={attachment} />)}</div>}
+        <div className="journal-entry-content">{entry.text && <p><JournalMatch text={entry.text} query={searchQuery} /></p>}
+          {!!entry.attachments?.length && <div className="journal-file-list">{entry.attachments.map((attachment) => <JournalAttachment key={attachment.id} attachment={attachment} searchQuery={searchQuery} />)}</div>}
         </div>
         <button type="button" className="icon-button" title="Editeaza insemnarea" aria-label={`Editeaza insemnarea ${entry.time || 'fara ora'}`} disabled={busy || hasContent}
           onClick={() => change({ id: entry.id, text: entry.text, time: entry.time, attachments: entry.attachments || [] })}><Pencil size={16} /></button>
